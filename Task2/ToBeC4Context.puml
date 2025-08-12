@@ -1,0 +1,72 @@
+@startuml
+!include <C4/C4_Context>
+title Медикаменте — Privacy by Design (C4 Context)
+
+' Персоны
+Person(patient, "Пациент", "Запись на приём, личный кабинет, мобильное приложение")
+Person(reception, "Ресепшен", "Запись, договоры, контакт с пациентом")
+Person(doctor, "Врач", "Ведение приёмов, заключения")
+Person(cashier, "Кассир", "Оплата и чеки")
+Person(bookkeeper, "Бухгалтер", "Процессинг платежей и отчётность")
+Person(warehouse, "Сотрудник склада", "Учёт ТМЦ")
+Person(ba, "Бизнес-аналитик", "BI/ML c обезличенными данными")
+
+' Внешние системы (сохраняем из As-Is)
+System_Ext(lab, "Лаборатория (API)", "Внешний партнёр (API вместо e-mail)")
+System_Ext(push, "SMS/Push-провайдер", "Оповещения без PHI")
+
+' Целевая система
+System_Boundary(med, "МЕДИКАМЕНТЕ") {
+
+  System(web, "Портал/Мобильное приложение", "Самозапись, ЛК пациента (минимум PII на клиенте)")
+  System(staff, "Портал сотрудников", "Ресепшен/врач/кассир — роль-бэйз доступ")
+  System(core, "Core EHR/CRM", "Пациенты, записи, визиты, заключения")
+  System(pay, "Платёжный сервис", "Счета/чеки, интеграция с ККМ и 1С")
+  System(files, "Secure Docs", "Защищённое хранилище документов с IRM/DLP")
+  System(gw, "Privacy/API Gateway", "WAF + mTLS, встроенные политики минимизации данных")
+  System(pdp, "Политики доступа (PDP/PEP)", "ABAC/RBAC, обязательное согласие")
+  System(consent, "Consent/Preferences", "Хранилище согласий и целей обработки")
+  System(token, "PII Vault/Tokenization", "Токенизация/псевдонимы, обратимое сопоставление под контроль KMS")
+  System(kms, "KMS/Secrets Vault", "Ключи шифрования, секреты")
+  System(audit, "Аудит/Логирование (Immutable)", "Неизменяемые логи, мониторинг/алерты")
+  System(catalog, "Data Catalog & Lineage", "Классификация, метки чувствительности, трассировка")
+  System(bi, "Privacy-Preserving Analytics", "Озеро/витрины, де-идентификация по умолчанию")
+  System(oneC_acc, "1С: Бухгалтерия", "Учёт платежей (клиент-сервер)")
+  System(oneC_inv, "1С: Торговля и склад", "Учёт ТМЦ (клиент-сервер)")
+  System(kkm, "ККМ", "Касса оплаты")
+  System(dtrans, "Data Transform", "Маскирование/обфускация/перестановка")
+}
+
+' Связи (укрупнённо)
+Rel(patient, web, "Запись/ЛК", "HTTPS/TLS")
+Rel(patient, pay, "Оплата счетов", "HTTPS/TLS")
+Rel(reception, staff, "Операции ресепшена", "HTTPS/TLS")
+Rel(doctor, staff, "Работа врача", "HTTPS/TLS")
+Rel(cashier, kkm, "Касса/пробитие", "HTTPS/TLS")
+Rel(bookkeeper, oneC_acc, "Учёт платежей")
+Rel(warehouse, oneC_inv, "Учёт ТМЦ")
+
+Rel(web, gw, "API-запросы (минимум полей)", "mTLS + WAF/DLP")
+Rel(staff, gw, "API-запросы по ролям", "mTLS + WAF/DLP")
+Rel(gw, pdp, "Запрос решения доступа (Who/What/Why)", "OPA/ABAC")
+Rel(gw, consent, "Проверка согласия и целей", "mTLS")
+Rel(gw, token, "Де-идентификация полей", "mTLS")
+Rel(gw, core, "Только нужные поля после минимизации", "mTLS")
+Rel(core, files, "Документы/вложения (IRM, TDE)", "mTLS")
+Rel(pay, kkm, "Фискализация", "TLS/VPN")
+Rel(pay, oneC_acc, "Проводки", "TLS")
+Rel(core, oneC_inv, "Номенклатуры/услуги", "TLS")
+Rel(core, lab, "Направления/результаты — через API", "mTLS + скопинг полей")
+Rel(core, push, "Без PHI: напоминания визита", "HTTPS")
+Rel(core, dtrans, "Сырые данные", "ETL/ELT")
+Rel(dtrans, bi, "де-идентифицированные датасеты")
+Rel(core, catalog, "Регистрация наборов и схем")
+Rel(core, audit, "Трассировка действий")
+Rel(token, kms, "Запрос ключей/обмена секретами")
+Rel(files, kms, "Ключи шифрования")
+Rel(catalog, dtrans, "Lineage/метки")
+Rel(gw, audit, "Аудит всех вызовов (decision/log)")
+Rel(ba, bi, "Построение отчетов")
+Rel(pay, gw, "Счета на оплату", "mTLS + WAF/DLP")
+
+@enduml
